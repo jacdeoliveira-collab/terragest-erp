@@ -40,27 +40,24 @@ export async function excluirServicoCompletoPorId(
 
     const abastIds = new Set<string>(Array.isArray(srvRow?.abastecimentos_ids) ? srvRow.abastecimentos_ids : []);
 
-    const { data: abastByFk } = await supabase
-      .from('abastecimentos')
-      .select('id')
-      .eq('servico_id', id);
+    const { data: abastByFk } = await supabase.from('abastecimentos').select('id').eq('servico_id', id);
     (abastByFk || []).forEach((a) => abastIds.add(a.id));
 
-    const { data: abastByRef } = await supabase
-      .from('abastecimentos')
-      .select('id')
-      .ilike('numero_requisicao_nf', `%[REF:${id}%`);
+    const { data: abastByRef } = await supabase.from('abastecimentos').select('id').ilike('numero_requisicao_nf', `%[REF:${id}%`);
     (abastByRef || []).forEach((a) => abastIds.add(a.id));
 
     // 2. Desvincula agenda operacional e orçamentos (se houver) para não bloquear FK
-    await supabase.from('agenda_operacional').update({ servico_id: null }).eq('servico_id', id);
-    await supabase.from('orcamentos').update({ servico_id: null }).eq('servico_id', id);
+    await Promise.allSettled([
+      supabase.from('agenda_operacional').update({ servico_id: null }).eq('servico_id', id),
+      supabase.from('orcamentos').update({ servico_id: null }).eq('servico_id', id)
+    ]);
 
     // 3. Exclui filhos vinculados estritamente a este ID
     if (abastIds.size > 0) {
       const idsArr = Array.from(abastIds);
       for (const abId of idsArr) {
         await supabase.from('contas_pagar').delete().ilike('observacoes', `%[ABAST:${abId}]%`);
+        await supabase.from('contas_pagar').delete().ilike('observacoes', `%[ABAST_${abId}]%`);
       }
       await supabase.from('abastecimentos').delete().in('id', idsArr);
     }
@@ -69,16 +66,27 @@ export async function excluirServicoCompletoPorId(
     await supabase.from('contas_pagar').delete().ilike('observacoes', `%[REF:${id}]%`);
 
     // 4. Exclui o serviço principal por ID e valida retorno real do Supabase
-    const { error: delErr } = await supabase
-      .from('servicos_horimetro')
-      .delete()
-      .eq('id', id);
-
+    const { error: delErr } = await supabase.from('servicos_horimetro').delete().eq('id', id);
     if (delErr) {
       return { success: false, error: `Falha ao excluir no banco: ${delErr.message}` };
     }
 
+    // 5. Marca como excluído localmente e remove de qualquer cache local
     marcarServicoExcluidoLocal(tenantId, id);
+    if (typeof window !== 'undefined') {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('terragest_servicos_horimetro_')) {
+            const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+            if (Array.isArray(parsed)) {
+              localStorage.setItem(key, JSON.stringify(parsed.filter((s: { id?: string }) => s?.id !== id)));
+            }
+          }
+        }
+      } catch {}
+    }
+
     return { success: true };
   } catch (err: unknown) {
     return { success: false, error: err instanceof Error ? err.message : 'Erro ao excluir serviço' };
