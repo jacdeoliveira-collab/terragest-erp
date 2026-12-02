@@ -44,7 +44,12 @@ export const ServicoHorimetroList: React.FC = () => {
   const selecao = useServicosSelecao();
   const metricasExibidas = useMemo(() => calcularTotaisListaServicos(filtros.servicosFiltrados), [filtros.servicosFiltrados]);
 
-  const handleExcluir = async (id: string, cli: string) => { if (confirm(`Excluir serviço de "${cli}"?`)) await excluirServico(id); };
+  const handleExcluir = async (id: string, cli: string) => {
+    if (!confirm(`Excluir apenas este serviço de "${cli}" e os dados vinculados a ele? (Outros serviços deste cliente não serão afetados)`)) return;
+    const res = await excluirServico(id);
+    if (!res.success) setAvisoSync(res.error || 'Não foi possível excluir o serviço.');
+    else setAvisoSync(`Serviço de "${cli}" excluído definitivamente.`);
+  };
   const handleSincronizarCombustivel = async () => {
     setSincronizando(true); setAvisoSync(null);
     try {

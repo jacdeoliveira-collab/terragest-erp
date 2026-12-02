@@ -4,12 +4,13 @@ import { useTenantContext } from '../contexts/TenantContext';
 import { garantirClienteCadastrado, sincronizarClientesDeServicosPendentes } from '../services/servicoDbSync';
 import { deduplicarServicos, sincronizarAdiantamentosServicos } from '../services/servicoDeduplicacaoHelper';
 import { persistirServicoSupabase, mesclarServicosLocaisERemotos } from '../services/servicoPersistenciaService';
+import { excluirServicoCompletoPorId } from '../services/servicoExclusaoService';
 import { aplicarFiltroTenant } from '../utils/tenantFilter';
 import { gerarUuidV4 } from '../utils/uuid';
 import { calcularTotaisListaServicos } from '../utils/servicoCalculos';
 import type { ServicoHorimetro } from '../types/servicoHorimetro.types';
 
-import { salvarServicosCache, obterServicosCache } from './servicosStorageCache';
+import { salvarServicosCache, obterServicosCache, obterServicosExcluidos, registrarServicoExcluido } from './servicosStorageCache';
 
 export function useServicosHorimetro() {
   const { tenantAtivoId } = useTenantContext();
@@ -28,8 +29,10 @@ export function useServicosHorimetro() {
       const { data, error: err } = await q.order('created_at', { ascending: false });
 
       if (!err && Array.isArray(data)) {
-        const locais = obterServicosCache(tId);
-        const mesclados = mesclarServicosLocaisERemotos(data, locais);
+        const excluidos = obterServicosExcluidos(tId);
+        const locais = obterServicosCache(tId).filter((l) => !excluidos.has(l.id));
+        const remotos = data.filter((r) => !excluidos.has(r.id));
+        const mesclados = mesclarServicosLocaisERemotos(remotos, locais);
         const { lista } = deduplicarServicos(mesclados);
         sincronizarAdiantamentosServicos(lista);
         setServicos(lista);
@@ -90,17 +93,15 @@ export function useServicosHorimetro() {
     if (!tenantAtivoId) return { success: false, error: 'Empresa ativa não identificada.' };
     try {
       const tId = tenantAtivoId;
+      const res = await excluirServicoCompletoPorId(id, tId);
+      if (!res.success) return res;
+      registrarServicoExcluido(tId, id);
       const filtered = servicos.filter((s) => s.id !== id);
       setServicos(filtered);
       salvarServicosCache(tId, filtered);
-
-      await supabase.from('servicos_horimetro').delete().eq('id', id);
-      await supabase.from('medicoes').delete().ilike('observacoes', `%[REF:${id}]%`);
-      await supabase.from('contas_pagar').delete().ilike('observacoes', `%[REF:${id}]%`);
-      await supabase.from('abastecimentos').delete().ilike('numero_requisicao_nf', `%[REF:${id}%`);
       return { success: true };
     } catch (err: unknown) {
-      return { success: false, error: err instanceof Error ? err.message : 'Erro ao excluir' };
+      return { success: false, error: err instanceof Error ? err.message : 'Erro ao excluir serviço' };
     }
   };
 
@@ -114,22 +115,12 @@ export function useServicosHorimetro() {
       ultimoCarregamento = Date.now();
       carregarServicos(true);
     };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') handleRevalidar();
-    };
-
+    const handleVisibility = () => { if (document.visibilityState === 'visible') handleRevalidar(); };
     window.addEventListener('focus', handleRevalidar);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    const channelName = `rt_serv_${tenantAtivoId || 'glb'}_${Math.random().toString(36).slice(2, 8)}`;
-    const ch = supabase.channel(channelName);
-    try {
-      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'servicos_horimetro' }, () => {
-        carregarServicos(true);
-      }).subscribe();
-    } catch {}
-
+    const ch = supabase.channel(`rt_serv_${tenantAtivoId || 'glb'}_${Math.random().toString(36).slice(2, 8)}`);
+    try { ch.on('postgres_changes', { event: '*', schema: 'public', table: 'servicos_horimetro' }, () => { carregarServicos(true); }).subscribe(); } catch {}
     return () => {
       window.removeEventListener('focus', handleRevalidar);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -138,9 +129,5 @@ export function useServicosHorimetro() {
   }, [tenantAtivoId, carregarServicos]);
 
   const metricas = calcularTotaisListaServicos(servicos);
-
-  return {
-    servicos, isLoading, error, salvarServico, excluirServico, refetch: carregarServicos,
-    metricas
-  };
+  return { servicos, isLoading, error, salvarServico, excluirServico, refetch: carregarServicos, metricas };
 }

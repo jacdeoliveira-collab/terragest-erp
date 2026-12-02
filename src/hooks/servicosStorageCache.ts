@@ -6,6 +6,29 @@ export function obterKeyStorage(tId: string | null): string {
   return `terragest_servicos_horimetro_${tId || DEFAULT_LEGACY_TENANT}`;
 }
 
+function obterKeyExcluidos(tId: string | null): string {
+  return `terragest_servicos_excluidos_${tId || DEFAULT_LEGACY_TENANT}`;
+}
+
+export function obterServicosExcluidos(tId: string | null): Set<string> {
+  try {
+    const raw = localStorage.getItem(obterKeyExcluidos(tId));
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function registrarServicoExcluido(tId: string | null, id: string): void {
+  try {
+    const set = obterServicosExcluidos(tId);
+    set.add(id);
+    localStorage.setItem(obterKeyExcluidos(tId), JSON.stringify(Array.from(set).slice(-100)));
+    localStorage.removeItem('terragest_servicos_horimetro');
+  } catch {}
+}
+
 function limparFotoParaCache(url?: string): string | undefined {
   if (!url) return undefined;
   if (url.startsWith('data:image/') || url.length > 500) {
