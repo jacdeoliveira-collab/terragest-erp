@@ -81,7 +81,9 @@ export function useFuncionarioHistorico(funcionario?: Funcionario | null) {
       });
 
       const totalValesDiretos = vales.reduce((acc, v) => acc + v.valor, 0);
-      const totalPagoConsolidado = totalPago + totalValesDiretos;
+      // Os vales já são distribuídos em adiantamento_operador_valor via reconciliação FIFO:
+      // usar Math.max evita somar os mesmos vales duas vezes!
+      const totalPagoConsolidado = totalValesDiretos > 0 ? Math.max(totalPago, totalValesDiretos) : totalPago;
       const totalSaldoConsolidado = Math.max(0, totalGanhos - totalPagoConsolidado);
 
       let totalHorasBde = 0;

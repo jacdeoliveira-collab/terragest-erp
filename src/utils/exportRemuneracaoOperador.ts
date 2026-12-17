@@ -46,7 +46,7 @@ export function exportarRemuneracoesOperadorPDF(
   const totalGanho = itens.reduce((acc, i) => acc + i.totalGanho, 0);
   const pagoServicos = itens.reduce((acc, i) => acc + i.valorAdiantado, 0);
   const totalVales = resumo?.totalVales ?? 0;
-  const totalPago = pagoServicos + totalVales;
+  const totalPago = totalVales > 0 ? Math.max(pagoServicos, totalVales) : pagoServicos;
   const totalSaldo = Math.max(0, totalGanho - totalPago);
 
   const startY = desenharCabecalhoPdf(
@@ -65,7 +65,7 @@ export function exportarRemuneracoesOperadorPDF(
     fmtBRL(i.totalGanho),
     fmtBRL(i.valorAdiantado),
     fmtBRL(i.saldoRestante),
-    i.status === 'PAGO' ? 'PAGO' : 'PENDENTE'
+    i.status === 'PAGO' ? 'PAGO' : i.status === 'PARCIAL' ? 'PARCIAL' : 'PENDENTE'
   ]);
 
   linhas.push([

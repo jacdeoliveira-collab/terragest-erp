@@ -1,12 +1,17 @@
 package br.com.agrodronesma.terragest;
 
 import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Base64;
+import java.io.OutputStream;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -131,23 +136,46 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void saveAndOpenPdf(String base64Data, String fileName) {
+            saveAndOpenFile(base64Data, fileName, "application/pdf");
+        }
+
+        @JavascriptInterface
+        public void saveAndOpenFile(String base64Data, String fileName, String mimeType) {
             activity.runOnUiThread(() -> {
                 try {
                     String cleanBase64 = base64Data;
                     if (cleanBase64 != null && cleanBase64.contains(",")) {
                         cleanBase64 = cleanBase64.substring(cleanBase64.indexOf(",") + 1);
                     }
-                    byte[] pdfBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+                    byte[] fileBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
                     String safeName = (fileName != null && !fileName.trim().isEmpty())
                         ? fileName.replaceAll("[^a-zA-Z0-9._-]", "_")
                         : "documento_terragest.pdf";
-                    if (!safeName.toLowerCase().endsWith(".pdf")) {
-                        safeName = safeName + ".pdf";
+                    String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType : "application/octet-stream";
+                    if (safeName.toLowerCase().endsWith(".pdf")) safeMime = "application/pdf";
+                    else if (safeName.toLowerCase().endsWith(".xlsx")) safeMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                    else if (safeName.toLowerCase().endsWith(".csv")) safeMime = "text/csv";
+
+                    // 1. Salva cópia em Downloads (Android 10+ via MediaStore, sem exigir permissão extra)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try {
+                            ContentValues cv = new ContentValues();
+                            cv.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                            cv.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TerraGest");
+                            Uri dlUri = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                            if (dlUri != null) {
+                                try (OutputStream os = activity.getContentResolver().openOutputStream(dlUri)) {
+                                    if (os != null) { os.write(fileBytes); os.flush(); }
+                                }
+                            }
+                        } catch (Exception ignored) {}
                     }
 
+                    // 2. Salva em cache para abrir/compartilhar imediatamente via FileProvider
                     File outFile = new File(activity.getCacheDir(), safeName);
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                        fos.write(pdfBytes);
+                        fos.write(fileBytes);
                         fos.flush();
                     }
 
@@ -157,21 +185,23 @@ public class MainActivity extends BridgeActivity {
                         outFile
                     );
 
+                    Toast.makeText(activity, "Arquivo gerado: " + safeName, Toast.LENGTH_SHORT).show();
+
                     Intent viewIntent = new Intent(Intent.ACTION_VIEW);
-                    viewIntent.setDataAndType(contentUri, "application/pdf");
+                    viewIntent.setDataAndType(contentUri, safeMime);
                     viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
 
                     try {
-                        activity.startActivity(Intent.createChooser(viewIntent, "Abrir PDF"));
+                        activity.startActivity(Intent.createChooser(viewIntent, "Abrir " + safeName));
                     } catch (ActivityNotFoundException e) {
                         Intent shareIntent = new Intent(Intent.ACTION_SEND);
-                        shareIntent.setType("application/pdf");
+                        shareIntent.setType(safeMime);
                         shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
                         shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                        activity.startActivity(Intent.createChooser(shareIntent, "Compartilhar PDF"));
+                        activity.startActivity(Intent.createChooser(shareIntent, "Compartilhar " + safeName));
                     }
                 } catch (Exception e) {
-                    Toast.makeText(activity, "Erro ao abrir PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, "Erro ao gerar arquivo: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
         }
