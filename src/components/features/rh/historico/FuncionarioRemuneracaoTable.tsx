@@ -53,7 +53,7 @@ export const FuncionarioRemuneracaoTable: React.FC<Props> = ({ remuneracoes, ope
         totalFiltrados={filtrados.length}
       />
 
-      <div className="border border-gray-200 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+      <div className="border border-gray-200 rounded-xl overflow-x-auto max-h-72 overflow-y-auto">
         <table className="w-full text-left text-xs">
           <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-200 sticky top-0 z-10">
             <tr>
@@ -90,14 +90,14 @@ export const FuncionarioRemuneracaoTable: React.FC<Props> = ({ remuneracoes, ope
                       {isQuitado ? 'PAGO' : 'PENDENTE'}
                     </span>
                   </td>
-                  <td className="p-2.5 text-center">
-                    <div className="inline-flex items-center gap-1">
-                      <button type="button" onClick={() => onQuitarItem(item)} className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${isQuitado ? 'bg-gray-50 text-gray-600 hover:bg-gray-100 border-gray-200' : 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600 shadow-xs'}`}>
+                  <td className="p-2 text-center whitespace-nowrap">
+                    <div className="inline-flex flex-col items-center gap-1">
+                      <button type="button" onClick={() => onQuitarItem(item)} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer border ${isQuitado ? 'bg-gray-50 text-gray-600 hover:bg-gray-100 border-gray-200' : 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600 shadow-xs'}`}>
                         <CheckCircle2 className="w-3 h-3" /><span>{isQuitado ? 'Ver Baixa' : 'Quitar'}</span>
                       </button>
                       {onExcluirServico && (
-                        <button type="button" onClick={() => onExcluirServico(item)} title="Excluir serviço fantasma / duplicado do banco" className="p-1 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 cursor-pointer">
-                          <Trash2 className="w-3.5 h-3.5" />
+                        <button type="button" onClick={() => onExcluirServico(item)} title="Excluir serviço fantasma / duplicado do banco" className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 cursor-pointer">
+                          <Trash2 className="w-3 h-3" /><span>Excluir</span>
                         </button>
                       )}
                     </div>
