@@ -25,7 +25,7 @@ export function useFuncionarioHistorico(funcionario?: Funcionario | null) {
     try {
       setIsLoading(true); setError(null);
 
-      let qSrv = supabase.from('servicos_horimetro').select('*').order('data_inicio', { ascending: false });
+      let qSrv = supabase.from('servicos_horimetro').select('*').neq('status', 'CANCELADO').order('data_inicio', { ascending: false });
       qSrv = qSrv.or(`operador_id.eq.${funcionario.id},operador_nome.ilike.%${funcionario.nome}%`);
       if (tenantAtivoId) qSrv = qSrv.eq('tenant_id', tenantAtivoId);
 

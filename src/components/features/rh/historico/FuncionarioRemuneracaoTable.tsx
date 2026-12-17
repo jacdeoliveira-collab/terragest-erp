@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DollarSign, CheckCircle, Clock, CheckCircle2 } from 'lucide-react';
+import { DollarSign, CheckCircle, Clock, CheckCircle2, Trash2 } from 'lucide-react';
 import type { FuncionarioRemuneracaoItem } from '../../../../types/funcionarioHistorico.types';
 import { FiltroExportacaoBar } from '../../../common/FiltroExportacaoBar';
 import { exportarRemuneracoesOperadorExcel, exportarRemuneracoesOperadorPDF } from '../../../../utils/exportRemuneracaoOperador';
@@ -9,6 +9,7 @@ interface Props {
   operadorNome: string;
   totalVales?: number;
   onQuitarItem: (item: FuncionarioRemuneracaoItem) => void;
+  onExcluirServico?: (item: FuncionarioRemuneracaoItem) => void;
 }
 
 const OPCOES_STATUS = [
@@ -17,7 +18,7 @@ const OPCOES_STATUS = [
   { valor: 'PENDENTE', label: 'Pendentes' }
 ];
 
-export const FuncionarioRemuneracaoTable: React.FC<Props> = ({ remuneracoes, operadorNome, totalVales = 0, onQuitarItem }) => {
+export const FuncionarioRemuneracaoTable: React.FC<Props> = ({ remuneracoes, operadorNome, totalVales = 0, onQuitarItem, onExcluirServico }) => {
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
   const [status, setStatus] = useState('TODOS');
@@ -90,9 +91,16 @@ export const FuncionarioRemuneracaoTable: React.FC<Props> = ({ remuneracoes, ope
                     </span>
                   </td>
                   <td className="p-2.5 text-center">
-                    <button type="button" onClick={() => onQuitarItem(item)} className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${isQuitado ? 'bg-gray-50 text-gray-600 hover:bg-gray-100 border-gray-200' : 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600 shadow-xs'}`}>
-                      <CheckCircle2 className="w-3 h-3" /><span>{isQuitado ? 'Ver Baixa' : 'Quitar'}</span>
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button type="button" onClick={() => onQuitarItem(item)} className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${isQuitado ? 'bg-gray-50 text-gray-600 hover:bg-gray-100 border-gray-200' : 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600 shadow-xs'}`}>
+                        <CheckCircle2 className="w-3 h-3" /><span>{isQuitado ? 'Ver Baixa' : 'Quitar'}</span>
+                      </button>
+                      {onExcluirServico && (
+                        <button type="button" onClick={() => onExcluirServico(item)} title="Excluir serviço fantasma / duplicado do banco" className="p-1 text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 cursor-pointer">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );

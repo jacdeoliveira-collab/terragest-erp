@@ -12,6 +12,7 @@ import { LancarValeModal } from '../vales/LancarValeModal';
 import { ValesTable } from '../vales/ValesTable';
 import { excluirValeColaborador } from '../../../../services/valeRhService';
 import { reconciliarBaixasOperador } from '../../../../services/operadorRepasseBaixaService';
+import { excluirServicoCompletoPorId } from '../../../../services/servicoExclusaoService';
 import { exportarValesOperadorPDF } from '../../../../utils/exportValesOperador';
 import type { Funcionario } from '../../../../types/rh.types';
 import type { FuncionarioRemuneracaoItem } from '../../../../types/funcionarioHistorico.types';
@@ -51,6 +52,18 @@ export const FuncionarioHistoricoModal: React.FC<Props> = ({ isOpen, onClose, fu
     refetch();
   };
 
+  const handleExcluirServico = async (item: FuncionarioRemuneracaoItem) => {
+    if (!tenantAtivoId || !confirm(`Excluir definitivamente "${item.clienteNome}" (${item.data} • ${item.horasTrabalhadas.toFixed(1)}h • R$ ${item.totalGanho.toFixed(2)})?`)) return;
+    setBaixando(true); setMsgBaixa(null);
+    try {
+      const res = await excluirServicoCompletoPorId(item.servicoId, tenantAtivoId);
+      if (!res.success) { setMsgBaixa(res.error || 'Falha ao excluir serviço.'); return; }
+      await reconciliarBaixasOperador({ tenantId: tenantAtivoId, operadorNome: funcionario.nome, operadorId: funcionario.id }).catch(() => {});
+      setMsgBaixa(`Serviço "${item.clienteNome}" (${item.horasTrabalhadas.toFixed(1)}h) excluído e repasses recalculados.`);
+      await refetch();
+    } finally { setBaixando(false); }
+  };
+
   const handleExportarValesPdf = () => exportarValesOperadorPDF(funcionario.nome, data.vales, { totalGanhos: data.totalGanhos, totalPago: data.totalPago, saldoAPagar: data.totalSaldoAberto });
 
   return (
@@ -69,20 +82,10 @@ export const FuncionarioHistoricoModal: React.FC<Props> = ({ isOpen, onClose, fu
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" onClick={handleDarBaixaRepasses} disabled={baixando || data.vales.length === 0} title="Abater repasses/vales já pagos nos serviços mais antigos (FIFO)" className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-xs disabled:opacity-50">
-              <CheckCheck className="w-3.5 h-3.5" /><span>{baixando ? 'Baixando...' : 'Dar Baixa c/ Repasses'}</span>
-            </button>
-            <button type="button" onClick={() => setModalValeAberto(true)} className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-xs">
-              <Plus className="w-3.5 h-3.5" /><span>Novo Vale / Haver</span>
-            </button>
-            <button type="button" onClick={refetch} title="Recarregar" className="p-1.5 text-gray-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer">
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
-            {onEditar && (
-              <button type="button" onClick={() => { onClose(); onEditar(funcionario); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 rounded-xl text-xs font-semibold cursor-pointer border border-gray-200 shrink-0">
-                <Settings className="w-3.5 h-3.5" /><span>Editar</span>
-              </button>
-            )}
+            <button type="button" onClick={handleDarBaixaRepasses} disabled={baixando || data.vales.length === 0} title="Abater repasses/vales já pagos nos serviços mais antigos (FIFO)" className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-xs disabled:opacity-50"><CheckCheck className="w-3.5 h-3.5" /><span>{baixando ? 'Baixando...' : 'Dar Baixa c/ Repasses'}</span></button>
+            <button type="button" onClick={() => setModalValeAberto(true)} className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-xs"><Plus className="w-3.5 h-3.5" /><span>Novo Vale / Haver</span></button>
+            <button type="button" onClick={refetch} title="Recarregar" className="p-1.5 text-gray-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer"><RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} /></button>
+            {onEditar && <button type="button" onClick={() => { onClose(); onEditar(funcionario); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 rounded-xl text-xs font-semibold cursor-pointer border border-gray-200 shrink-0"><Settings className="w-3.5 h-3.5" /><span>Editar</span></button>}
           </div>
         </div>
 
@@ -117,7 +120,7 @@ export const FuncionarioHistoricoModal: React.FC<Props> = ({ isOpen, onClose, fu
                 <ValesTable vales={data.vales} onExcluir={handleExcluirVale} onReload={refetch} />
               </div>
             )}
-            <FuncionarioRemuneracaoTable remuneracoes={remuneracoesExibidas} operadorNome={funcionario.nome} totalVales={data.vales.reduce((acc, v) => acc + v.valor, 0)} onQuitarItem={(it) => setItemParaQuitar(it)} />
+            <FuncionarioRemuneracaoTable remuneracoes={remuneracoesExibidas} operadorNome={funcionario.nome} totalVales={data.vales.reduce((acc, v) => acc + v.valor, 0)} onQuitarItem={(it) => setItemParaQuitar(it)} onExcluirServico={handleExcluirServico} />
           </div>
         )}
         {subTab === 'vales' && (
